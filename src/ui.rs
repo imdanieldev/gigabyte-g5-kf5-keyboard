@@ -1,28 +1,92 @@
 use crate::app::App as Controller;
 use eframe::egui::{
-    self, Align, Align2, Color32, FontId, Frame, Layout, Margin, RichText, ScrollArea, Sense,
-    Slider, Stroke, StrokeKind, TextStyle, Vec2,
+    self, Align2, Color32, FontId, Frame, Margin, RichText, ScrollArea, Sense, Slider, Stroke,
+    StrokeKind, TextStyle, Vec2,
 };
 use gigabyte_rgb_studio::keyboard::{KeyboardKind, Rgb};
 use std::time::{Duration, Instant};
 
-const BG: Color32 = Color32::from_rgb(7, 11, 20);
-const PANEL: Color32 = Color32::from_rgb(15, 22, 37);
-const PANEL_2: Color32 = Color32::from_rgb(24, 35, 54);
-const BORDER: Color32 = Color32::from_rgb(43, 59, 82);
-const TEXT: Color32 = Color32::from_rgb(235, 242, 255);
-const MUTED: Color32 = Color32::from_rgb(145, 163, 190);
-const ACCENT: Color32 = Color32::from_rgb(103, 232, 249);
-const ACCENT_DARK: Color32 = Color32::from_rgb(14, 116, 144);
-const SUCCESS: Color32 = Color32::from_rgb(52, 211, 153);
-const ERROR: Color32 = Color32::from_rgb(251, 113, 133);
+const DARK_TEXT: Color32 = Color32::from_rgb(7, 11, 20);
+const LIGHT_TEXT: Color32 = Color32::from_rgb(235, 242, 255);
+
+#[derive(Clone, Copy)]
+struct Theme {
+    dark: bool,
+    bg: Color32,
+    panel: Color32,
+    panel_2: Color32,
+    border: Color32,
+    text: Color32,
+    muted: Color32,
+    accent: Color32,
+    accent_dark: Color32,
+    on_accent: Color32,
+    success: Color32,
+    error: Color32,
+    success_bg: Color32,
+    error_bg: Color32,
+    keyboard_bg: Color32,
+    key_border: Color32,
+}
+
+impl Theme {
+    fn dark() -> Self {
+        Self {
+            dark: true,
+            bg: Color32::from_rgb(7, 11, 20),
+            panel: Color32::from_rgb(15, 22, 37),
+            panel_2: Color32::from_rgb(24, 35, 54),
+            border: Color32::from_rgb(43, 59, 82),
+            text: Color32::from_rgb(235, 242, 255),
+            muted: Color32::from_rgb(145, 163, 190),
+            accent: Color32::from_rgb(103, 232, 249),
+            accent_dark: Color32::from_rgb(14, 116, 144),
+            on_accent: Color32::from_rgb(7, 11, 20),
+            success: Color32::from_rgb(52, 211, 153),
+            error: Color32::from_rgb(251, 113, 133),
+            success_bg: Color32::from_rgb(6, 78, 59),
+            error_bg: Color32::from_rgb(76, 29, 43),
+            keyboard_bg: Color32::from_rgb(5, 9, 16),
+            key_border: Color32::from_rgb(43, 59, 82),
+        }
+    }
+
+    fn light() -> Self {
+        Self {
+            dark: false,
+            bg: Color32::from_rgb(244, 247, 251),
+            panel: Color32::from_rgb(255, 255, 255),
+            panel_2: Color32::from_rgb(233, 238, 246),
+            border: Color32::from_rgb(190, 202, 216),
+            text: Color32::from_rgb(23, 32, 51),
+            muted: Color32::from_rgb(91, 105, 125),
+            accent: Color32::from_rgb(8, 112, 130),
+            accent_dark: Color32::from_rgb(186, 230, 253),
+            on_accent: Color32::from_rgb(255, 255, 255),
+            success: Color32::from_rgb(4, 120, 87),
+            error: Color32::from_rgb(190, 18, 60),
+            success_bg: Color32::from_rgb(220, 252, 231),
+            error_bg: Color32::from_rgb(255, 228, 230),
+            keyboard_bg: Color32::from_rgb(15, 23, 42),
+            key_border: Color32::from_rgb(100, 116, 139),
+        }
+    }
+
+    fn toggled(self) -> Self {
+        if self.dark {
+            Self::light()
+        } else {
+            Self::dark()
+        }
+    }
+}
 
 pub fn run() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("GIGABYTE RGB Studio")
             .with_inner_size(egui::vec2(1180.0, 780.0))
-            .with_min_inner_size(egui::vec2(720.0, 540.0)),
+            .with_min_inner_size(egui::vec2(600.0, 480.0)),
         vsync: true,
         ..Default::default()
     };
@@ -38,11 +102,13 @@ struct StudioApp {
     color_draft: [u8; 3],
     last_color: Rgb,
     input_ready_at: Option<Instant>,
+    theme: Theme,
 }
 
 impl StudioApp {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        apply_style(&cc.egui_ctx);
+        let theme = Theme::dark();
+        apply_style(&cc.egui_ctx, theme);
         let controller = Controller::new();
         let color = controller.selected_color();
         Self {
@@ -50,6 +116,7 @@ impl StudioApp {
             color_draft: color.to_array(),
             last_color: color,
             input_ready_at: None,
+            theme,
         }
     }
 
@@ -71,40 +138,62 @@ impl StudioApp {
         self.last_color = self.controller.selected_color();
     }
 
+    fn toggle_theme(&mut self, ctx: &egui::Context) {
+        self.theme = self.theme.toggled();
+        apply_style(ctx, self.theme);
+        ctx.request_repaint();
+    }
+
     fn header(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
         let connected = self.controller.device.is_some();
         let raw_type = self.controller.state.raw_type;
         Frame::NONE
-            .fill(PANEL)
-            .stroke(Stroke::new(1.0_f32, BORDER))
+            .fill(theme.panel)
+            .stroke(Stroke::new(1.0_f32, theme.border))
             .corner_radius(16.0)
             .inner_margin(Margin::symmetric(18, 14))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("G").strong().size(25.0).color(ACCENT));
+                let show_device_type = ui.available_width() >= 700.0;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("G").strong().size(25.0).color(theme.accent));
                     ui.vertical(|ui| {
-                        ui.label(RichText::new("GIGABYTE  /  RGB STUDIO").strong().size(18.0));
+                        ui.label(
+                            RichText::new("GIGABYTE  /  RGB STUDIO")
+                                .strong()
+                                .size(18.0)
+                                .color(theme.text),
+                        );
                         ui.label(
                             RichText::new("Keyboard lighting, beautifully in sync.")
-                                .color(MUTED)
+                                .color(theme.muted)
                                 .size(12.0),
                         );
                     });
                     ui.add_space(14.0);
-                    status_pill(ui, connected);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    status_pill(ui, connected, theme);
+                    let mode_label = if theme.dark {
+                        "Light mode"
+                    } else {
+                        "Dark mode"
+                    };
+                    if ui.button(mode_label).clicked() {
+                        self.toggle_theme(ui.ctx());
+                    }
+                    if show_device_type {
                         ui.label(
                             RichText::new(format!("Direct ACPI  ·  type {raw_type}"))
-                                .color(MUTED)
+                                .color(theme.muted)
                                 .size(11.0),
                         );
-                    });
+                    }
                 });
             });
         ui.add_space(12.0);
     }
 
     fn actions(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
         let running = self.controller.is_running();
         let input_ready = self.input_ready();
         let connected = self.controller.device.is_some() && input_ready;
@@ -119,14 +208,14 @@ impl StudioApp {
         let error = self.controller.error.clone();
 
         Frame::NONE
-            .fill(BG)
+            .fill(theme.bg)
             .inner_margin(Margin::symmetric(18, 10))
             .show(ui, |ui| {
                 if let Some(error) = error {
-                    ui.label(RichText::new(error).color(ERROR).size(12.0));
+                    ui.label(RichText::new(error).color(theme.error).size(12.0));
                     ui.add_space(5.0);
                 }
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if running {
                         if ui
                             .add_enabled(input_ready, egui::Button::new("Stop effect"))
@@ -136,9 +225,11 @@ impl StudioApp {
                             self.sync_color();
                         }
                     }
-                    let primary = egui::Button::new(RichText::new(apply_label).strong().color(BG))
-                        .fill(ACCENT)
-                        .min_size(egui::vec2(150.0, 38.0));
+                    let primary = egui::Button::new(
+                        RichText::new(apply_label).strong().color(theme.on_accent),
+                    )
+                    .fill(theme.accent)
+                    .min_size(egui::vec2(150.0, 38.0));
                     if ui.add_enabled(connected, primary).clicked() {
                         self.controller.apply();
                     }
@@ -149,34 +240,22 @@ impl StudioApp {
                         self.controller.refresh();
                         self.sync_color();
                     }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if !message.is_empty() {
-                            ui.label(RichText::new(message).color(MUTED).size(11.0));
-                        }
-                    });
+                    if !message.is_empty() {
+                        ui.label(RichText::new(message).color(theme.muted).size(11.0));
+                    }
                 });
             });
     }
 
     fn wide_layout(&mut self, ui: &mut egui::Ui) {
-        let column_width = ((ui.available_width() - 28.0) / 3.0).max(220.0);
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(column_width);
-                self.effects_card(ui);
-            });
-            ui.add_space(14.0);
-            ui.vertical(|ui| {
-                ui.set_width(column_width);
-                self.color_card(ui);
-                self.brightness_card(ui);
-            });
-            ui.add_space(14.0);
-            ui.vertical(|ui| {
-                ui.set_width(column_width);
-                self.preview_card(ui);
-                self.motion_card(ui);
-            });
+        // `columns` divides the actual available width instead of asking each
+        // child for a fixed width. This keeps the third card inside the window.
+        ui.columns(3, |columns| {
+            self.effects_card(&mut columns[0]);
+            self.color_card(&mut columns[1]);
+            self.brightness_card(&mut columns[1]);
+            self.preview_card(&mut columns[2]);
+            self.motion_card(&mut columns[2]);
         });
     }
 
@@ -189,35 +268,36 @@ impl StudioApp {
     }
 
     fn preview_card(&mut self, ui: &mut egui::Ui) {
-        card(ui, "Live preview", |ui| {
+        let theme = self.theme;
+        card(ui, "Live preview", theme, |ui| {
             let colors = self.controller.preview_colors();
             let single_zone = self.controller.is_single_zone();
             let effect = self.controller.effect.label();
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(effect).strong().color(TEXT));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(
-                        RichText::new(if self.controller.is_running() {
-                            "LIVE"
-                        } else {
-                            "PREVIEW"
-                        })
-                        .color(if self.controller.is_running() {
-                            SUCCESS
-                        } else {
-                            MUTED
-                        })
-                        .size(11.0),
-                    );
-                });
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(effect).strong().color(theme.text));
+                ui.add_space(8.0);
+                ui.label(
+                    RichText::new(if self.controller.is_running() {
+                        "LIVE"
+                    } else {
+                        "PREVIEW"
+                    })
+                    .color(if self.controller.is_running() {
+                        theme.success
+                    } else {
+                        theme.muted
+                    })
+                    .size(11.0),
+                );
             });
             ui.add_space(8.0);
-            draw_keyboard(ui, colors, single_zone);
+            draw_keyboard(ui, colors, single_zone, theme);
         });
     }
 
     fn color_card(&mut self, ui: &mut egui::Ui) {
-        card(ui, "Color", |ui| {
+        let theme = self.theme;
+        card(ui, "Color", theme, |ui| {
             if self.controller.state.kind != KeyboardKind::Rgb {
                 ui.label(
                     RichText::new(if self.controller.state.kind == KeyboardKind::White {
@@ -225,7 +305,7 @@ impl StudioApp {
                     } else {
                         "Color controls are available for supported RGB keyboards."
                     })
-                    .color(MUTED),
+                    .color(theme.muted),
                 );
                 return;
             }
@@ -255,8 +335,12 @@ impl StudioApp {
             let (rect, _) =
                 ui.allocate_exact_size(Vec2::new(ui.available_width(), 66.0), Sense::hover());
             ui.painter().rect_filled(rect, 14.0, preview);
-            ui.painter()
-                .rect_stroke(rect, 14.0, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                rect,
+                14.0,
+                Stroke::new(1.0_f32, theme.border),
+                StrokeKind::Inside,
+            );
             ui.painter().text(
                 rect.center(),
                 Align2::CENTER_CENTER,
@@ -266,8 +350,8 @@ impl StudioApp {
             );
             ui.add_space(10.0);
 
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Color picker").color(MUTED).size(12.0));
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Color picker").color(theme.muted).size(12.0));
                 let mut draft = self.color_draft;
                 let response = ui.color_edit_button_srgb(&mut draft);
                 if response.changed() {
@@ -277,12 +361,12 @@ impl StudioApp {
                 }
                 ui.label(
                     RichText::new(draft_hex(rgb_from_array(self.color_draft)))
-                        .color(ACCENT)
+                        .color(theme.accent)
                         .size(12.0),
                 );
             });
             ui.add_space(8.0);
-            ui.label(RichText::new("Quick colors").color(MUTED).size(12.0));
+            ui.label(RichText::new("Quick colors").color(theme.muted).size(12.0));
             ui.horizontal_wrapped(|ui| {
                 for color in presets() {
                     let button = egui::Button::new("")
@@ -297,7 +381,8 @@ impl StudioApp {
     }
 
     fn effects_card(&mut self, ui: &mut egui::Ui) {
-        card(ui, "Effects", |ui| {
+        let theme = self.theme;
+        card(ui, "Effects", theme, |ui| {
             if self.controller.state.kind != KeyboardKind::Rgb {
                 ui.label(
                     RichText::new(if self.controller.state.kind == KeyboardKind::White {
@@ -305,19 +390,22 @@ impl StudioApp {
                     } else {
                         "Per-key RGB is detected, but this release supports zoned RGB only."
                     })
-                    .color(MUTED),
+                    .color(theme.muted),
                 );
                 return;
             }
 
             let effects = self.controller.available_effects();
-            let columns = if ui.available_width() < 280.0 { 1 } else { 2 };
+            let columns = if ui.available_width() < 300.0 { 1 } else { 2 };
+            let gap = 10.0;
+            let button_width =
+                ((ui.available_width() - gap * (columns - 1) as f32) / columns as f32).max(1.0);
             for chunk in effects.chunks(columns) {
                 ui.horizontal(|ui| {
                     for &effect in chunk {
                         let selected = self.controller.effect == effect;
                         let response = ui.add_sized(
-                            egui::vec2(132.0, 34.0),
+                            egui::vec2(button_width, 34.0),
                             egui::SelectableLabel::new(selected, effect.label()),
                         );
                         if response.clicked() {
@@ -329,14 +417,15 @@ impl StudioApp {
             ui.add_space(10.0);
             ui.label(
                 RichText::new(self.controller.effect.description())
-                    .color(MUTED)
+                    .color(theme.muted)
                     .size(12.0),
             );
         });
     }
 
     fn brightness_card(&mut self, ui: &mut egui::Ui) {
-        card(ui, "Power & brightness", |ui| {
+        let theme = self.theme;
+        card(ui, "Power & brightness", theme, |ui| {
             let (enabled, mut level, maximum) = match self.controller.state.kind {
                 KeyboardKind::Rgb => (
                     self.controller.state.rgb.enabled,
@@ -353,13 +442,13 @@ impl StudioApp {
                         RichText::new(
                             "This keyboard type is not supported by the current backend.",
                         )
-                        .color(MUTED),
+                        .color(theme.muted),
                     );
                     return;
                 }
             };
 
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui
                     .button(if enabled { "Turn off" } else { "Turn on" })
                     .clicked()
@@ -372,7 +461,7 @@ impl StudioApp {
                     } else {
                         "Backlight is off"
                     })
-                    .color(if enabled { SUCCESS } else { MUTED })
+                    .color(if enabled { theme.success } else { theme.muted })
                     .size(12.0),
                 );
             });
@@ -385,12 +474,17 @@ impl StudioApp {
     }
 
     fn motion_card(&mut self, ui: &mut egui::Ui) {
-        card(ui, "Motion", |ui| {
+        let theme = self.theme;
+        card(ui, "Motion", theme, |ui| {
             if self.controller.state.kind != KeyboardKind::Rgb {
                 return;
             }
             let mut speed = self.controller.speed_percent;
-            ui.label(RichText::new("Animation speed").color(MUTED).size(12.0));
+            ui.label(
+                RichText::new("Animation speed")
+                    .color(theme.muted)
+                    .size(12.0),
+            );
             let response = ui.add(
                 Slider::new(&mut speed, 25..=200)
                     .show_value(false)
@@ -401,7 +495,7 @@ impl StudioApp {
             }
             ui.label(
                 RichText::new(format!("{:.2}x speed", speed as f32 / 100.0))
-                    .color(ACCENT)
+                    .color(theme.accent)
                     .size(12.0),
             );
             ui.add_space(10.0);
@@ -423,7 +517,7 @@ impl StudioApp {
             }
             ui.label(
                 RichText::new("Smooth host-rendered motion · adjustable speed")
-                    .color(MUTED)
+                    .color(theme.muted)
                     .size(11.0),
             );
         });
@@ -432,6 +526,9 @@ impl StudioApp {
 
 impl eframe::App for StudioApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if ctx.input(|input| input.modifiers.command && input.key_pressed(egui::Key::L)) {
+            self.toggle_theme(ctx);
+        }
         if self.input_ready_at.is_none() {
             self.input_ready_at = Some(Instant::now());
         }
@@ -441,6 +538,11 @@ impl eframe::App for StudioApp {
             self.last_color = current;
         }
 
+        if !self.input_ready() {
+            // On-demand renderers do not repaint by themselves. Schedule the
+            // startup grace period so disabled cards return to their theme.
+            ctx.request_repaint_after(Duration::from_millis(50));
+        }
         let changed = self.controller.tick();
         if self.controller.is_running() {
             ctx.request_repaint_after(Duration::from_millis(33));
@@ -456,7 +558,7 @@ impl eframe::App for StudioApp {
                 .show(ui, |ui| {
                     ui.add_space(8.0);
                     ui.add_enabled_ui(self.input_ready(), |ui| {
-                        if ctx.screen_rect().width() >= 900.0 {
+                        if ctx.screen_rect().width() >= 960.0 {
                             self.wide_layout(ui);
                         } else {
                             self.narrow_layout(ui);
@@ -472,26 +574,26 @@ impl eframe::App for StudioApp {
     }
 }
 
-fn card(ui: &mut egui::Ui, title: &str, contents: impl FnOnce(&mut egui::Ui)) {
+fn card(ui: &mut egui::Ui, title: &str, theme: Theme, contents: impl FnOnce(&mut egui::Ui)) {
     Frame::NONE
-        .fill(PANEL)
-        .stroke(Stroke::new(1.0_f32, BORDER))
+        .fill(theme.panel)
+        .stroke(Stroke::new(1.0_f32, theme.border))
         .corner_radius(16.0)
         .inner_margin(Margin::same(18))
         .show(ui, |ui| {
-            ui.label(RichText::new(title).strong().color(MUTED).size(12.0));
+            ui.label(RichText::new(title).strong().color(theme.muted).size(12.0));
             ui.add_space(10.0);
             contents(ui);
         });
     ui.add_space(12.0);
 }
 
-fn status_pill(ui: &mut egui::Ui, connected: bool) {
+fn status_pill(ui: &mut egui::Ui, connected: bool, theme: Theme) {
     Frame::NONE
         .fill(if connected {
-            Color32::from_rgb(6, 78, 59)
+            theme.success_bg
         } else {
-            Color32::from_rgb(76, 29, 43)
+            theme.error_bg
         })
         .corner_radius(20.0)
         .inner_margin(Margin::symmetric(10, 5))
@@ -503,24 +605,45 @@ fn status_pill(ui: &mut egui::Ui, connected: bool) {
                     "DEVICE OFFLINE"
                 })
                 .strong()
-                .color(if connected { SUCCESS } else { ERROR })
+                .color(if connected {
+                    theme.success
+                } else {
+                    theme.error
+                })
                 .size(10.0),
             );
         });
 }
 
-fn draw_keyboard(ui: &mut egui::Ui, colors: [Rgb; 3], single_zone: bool) {
-    let width = ui.available_width().max(160.0);
-    let height = (width * 0.30).clamp(150.0, 210.0);
+fn draw_keyboard(ui: &mut egui::Ui, colors: [Rgb; 3], single_zone: bool, theme: Theme) {
+    let width = ui.available_width();
+    if width < 60.0 {
+        return;
+    }
+    let height = (width * 0.30).clamp(100.0, 190.0);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
-    let painter = ui.painter();
-    painter.rect_filled(rect, 18.0, Color32::from_rgb(5, 9, 16));
-    painter.rect_stroke(rect, 18.0, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+    // Clip every key to the preview frame. This is important on narrow windows,
+    // where a fixed-size keyboard used to paint outside its card border.
+    let painter = ui.painter().with_clip_rect(rect);
+    painter.rect_filled(rect, 18.0, theme.keyboard_bg);
+    painter.rect_stroke(
+        rect,
+        18.0,
+        Stroke::new(1.0_f32, theme.border),
+        StrokeKind::Inside,
+    );
 
-    let inner = rect.shrink(14.0);
-    let gap = 5.0;
+    let padding = (width * 0.035).clamp(6.0, 14.0);
+    let inner = rect.shrink(padding);
+    if inner.width() <= 20.0 || inner.height() <= 20.0 {
+        return;
+    }
+    let gap = (width * 0.012).clamp(2.0, 5.0).min(inner.width() / 40.0);
     let key_width = (inner.width() - gap * 14.0) / 15.0;
     let key_height = (inner.height() - gap * 4.0) / 5.0;
+    if key_width <= 0.0 || key_height <= 0.0 {
+        return;
+    }
     let rows = [14, 14, 13, 12, 10];
     for (row, count) in rows.into_iter().enumerate() {
         let y = inner.top() + row as f32 * (key_height + gap);
@@ -542,32 +665,48 @@ fn draw_keyboard(ui: &mut egui::Ui, colors: [Rgb; 3], single_zone: bool) {
                 })
             };
             painter.rect_filled(key, 4.0, color);
-            painter.rect_stroke(key, 4.0, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+            painter.rect_stroke(
+                key,
+                4.0,
+                Stroke::new(1.0_f32, theme.key_border),
+                StrokeKind::Inside,
+            );
         }
     }
 }
 
-fn apply_style(ctx: &egui::Context) {
+fn apply_style(ctx: &egui::Context, theme: Theme) {
     let mut style = (*ctx.style()).clone();
-    style.visuals = egui::Visuals::dark();
-    style.visuals.panel_fill = BG;
-    style.visuals.window_fill = PANEL;
-    style.visuals.window_stroke = Stroke::new(1.0_f32, BORDER);
-    style.visuals.faint_bg_color = PANEL_2;
-    style.visuals.extreme_bg_color = BG;
-    style.visuals.code_bg_color = PANEL_2;
-    style.visuals.widgets.noninteractive.bg_fill = PANEL_2;
-    style.visuals.widgets.noninteractive.weak_bg_fill = PANEL;
-    style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, BORDER);
-    style.visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
-    style.visuals.widgets.inactive.bg_fill = PANEL_2;
-    style.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, BORDER);
-    style.visuals.widgets.hovered.bg_fill = Color32::from_rgb(31, 51, 72);
-    style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, ACCENT);
-    style.visuals.widgets.active.bg_fill = ACCENT_DARK;
-    style.visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, ACCENT);
-    style.visuals.selection.bg_fill = ACCENT_DARK;
-    style.visuals.selection.stroke = Stroke::new(1.0_f32, ACCENT);
+    style.visuals = if theme.dark {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
+    };
+    style.visuals.panel_fill = theme.bg;
+    style.visuals.window_fill = theme.panel;
+    style.visuals.window_stroke = Stroke::new(1.0_f32, theme.border);
+    style.visuals.faint_bg_color = theme.panel_2;
+    style.visuals.extreme_bg_color = theme.bg;
+    style.visuals.code_bg_color = theme.panel_2;
+    style.visuals.widgets.noninteractive.bg_fill = theme.panel_2;
+    style.visuals.widgets.noninteractive.weak_bg_fill = theme.panel;
+    style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, theme.border);
+    style.visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, theme.text);
+    style.visuals.widgets.inactive.bg_fill = theme.panel_2;
+    style.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, theme.border);
+    style.visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, theme.text);
+    style.visuals.widgets.hovered.bg_fill = if theme.dark {
+        Color32::from_rgb(31, 51, 72)
+    } else {
+        Color32::from_rgb(220, 233, 243)
+    };
+    style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, theme.accent);
+    style.visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, theme.text);
+    style.visuals.widgets.active.bg_fill = theme.accent_dark;
+    style.visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, theme.accent);
+    style.visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, theme.text);
+    style.visuals.selection.bg_fill = theme.accent_dark;
+    style.visuals.selection.stroke = Stroke::new(1.0_f32, theme.accent);
     style.visuals.slider_trailing_fill = true;
     style.spacing.item_spacing = egui::vec2(10.0, 10.0);
     style.spacing.button_padding = egui::vec2(12.0, 8.0);
@@ -599,9 +738,9 @@ fn readable_text(background: Color32) -> Color32 {
     let luminance =
         background[0] as u32 * 299 + background[1] as u32 * 587 + background[2] as u32 * 114;
     if luminance > 150_000 {
-        BG
+        DARK_TEXT
     } else {
-        TEXT
+        LIGHT_TEXT
     }
 }
 

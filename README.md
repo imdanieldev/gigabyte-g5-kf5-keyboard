@@ -4,9 +4,9 @@
 
 ## تغییرات اصلی
 
-- رابط کاملاً جدید با `egui` به‌جای Win32/GDI؛ تم تیره، کارت‌ها، پیش‌نمایش زنده و چیدمان واکنش‌گرا.
+- رابط کاملاً جدید با `egui` به‌جای Win32/GDI؛ تم‌های تیره و روشن با دکمهٔ Light mode/Dark mode و shortcut `Ctrl+L`، کارت‌ها و پیش‌نمایش زنده.
 - رنگ‌پیکر مدرن خود `egui` به‌جای `ChooseColorW`، به‌همراه پالت سریع شامل **سفید خالص، سفید گرم، رنگ‌های رنگی و مشکی**.
-- چیدمان سه‌ستونه در پنجرهٔ عریض و چیدمان تک‌ستونه با اسکرول در پنجرهٔ کوچک.
+- چیدمان سه‌ستونه در پنجرهٔ عریض و چیدمان تک‌ستونه با اسکرول در پنجرهٔ کوچک؛ پیش‌نمایش کیبورد با clipping و محاسبهٔ پویا از خروج کلیدها از کادر جلوگیری می‌کند.
 - بدون کنسول هنگام اجرای GUI؛ خطای startup در یک message box بومی ویندوز نمایش داده می‌شود.
 - خواندن دستگاه فقط هنگام startup و دکمهٔ **Read again** انجام می‌شود؛ ری‌پاینت رابط باعث readback نمی‌شود.
 - انیمیشن تا ۲۰ فریم بر ثانیه، با حذف فریم‌های تکراری و بدون reassert دوره‌ای DCHU.
@@ -91,6 +91,19 @@ rustup run stable-x86_64-pc-windows-gnu cargo run --bin probe --target x86_64-pc
 
 `probe` فقط دستگاه را open و state/capabilities را read می‌کند و هیچ نوشته‌ای انجام نمی‌دهد.
 
+## GitHub Actions و Releases
+
+فایل [windows-release.yml](.github/workflows/windows-release.yml) روی هر push به `main` و هر pull request، با toolchain پایدار MSVC روی `windows-latest` تست و بیلد release می‌گیرد و executable را به‌عنوان artifact آپلود می‌کند.
+
+برای انتشار در بخش **Releases**، یک تگ با پیشوند `v` بسازید، برای مثال:
+
+```powershell
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+بعد از موفقیت بیلد، workflow فایل `gigabyte-rgb-studio.exe` را در release مربوط به همان تگ منتشر می‌کند. push معمولی به `main` release تکراری ایجاد نمی‌کند.
+
 ## ساختار پروژه
 
 ```text
@@ -111,7 +124,8 @@ src/
 - ۱۲ unit test پاس شد، شامل یکنواخت بودن افکت‌ها روی کیبورد یک‌ناحیه و فیلتر افکت‌های نامناسب.
 - بیلد release با PE subsystem برابر Windows GUI ساخته شد؛ executable حدود ۳٫۹ مگابایت است.
 - در آزمون محلی release، working set در حالت idle حدود ۹۰٫۵ MiB بود و در ۳ ثانیه CPU delta برابر صفر اندازه‌گیری شد.
-- رابط release در عرض عریض و ۸۰۰ پیکسل اجرا و بررسی بصری شد.
+- رابط release در عرض عریض، ۸۰۰، ۷۰۰ و ۶۰۰ پیکسل و در هر دو تم اجرا و بررسی بصری شد؛ پیش‌نمایش داخل کادر می‌ماند.
+- فایل workflow با `actionlint` اعتبارسنجی شد.
 - روی سخت‌افزار: white readback، افکت‌های Smooth، Breath، Aurora، Ocean و Pulse و auto-off با موفقیت آزمایش شد.
 - بعد از آزمون‌ها صفحهٔ settings با backup اولیه byte-for-byte بازگردانی و SHA256 آن تأیید شد:
   `373aaec50423702d66ce254a3749815e5f05d4e014b87c45fc2b0f5b7a597a96`.
